@@ -11,6 +11,7 @@ runID = ARGS[1]
 directory_name = @sprintf "%d-%s" time() runID
 mkdir(directory_name)
 cd(directory_name)
+mkdir("pulse_shapes")
 
 general_info_file = "./0-Run-Overview.txt"
 gen_info(str) = write(general_info_file, "$str\n")
@@ -25,12 +26,11 @@ parameters = ["Ω_max", "C_Ω", "F_Ω", "Δ₀", "Δ_min", "C_Δ", "F_Δ"]
 units = ["2π MHz", "", "", "2π MHz", "2π MHz", "", ""]
 lower = [0.1, -1, 0, 0.5, 0.4, -1, 0] # EDIT THIS
 upper = [4, 1, 1, 10, 8, 1, 1] # EDIT THIS
-lu = ["$name: [$l $unit, $u $unit]" for name, unit, l, u in zip(parameters, units, lower, upper)]
+lu = ["$name: [$l $unit, $u $unit]" for (name, unit, l, u) in zip(parameters, units, lower, upper)]
 gen_info("The bounds we set on optimization are:")
 for s in lu
     gen_info(s)
 end
-
 
 """Don't let it leave the bounds"""
 function box_penalty(X)
@@ -53,40 +53,74 @@ T_values = [1.0] # EDIT THIS
 gen_info("The times we are optimizing over are: $T_values;")
 
 sweep_results = NamedTuple[]
-sweep_guess = [3.212, 0, 0.65, 3.463, 0.7858, 0, 0.65] # T=1 # EDIT THIS
+sweep_guess = [3.212, 0, 0.65, 3.463, 0.7858, 0, 0.65] # EDIT THIS
 gen_info("Our initial Guess is $parameters = $sweep_guess")
 
 for T in T_values
+    gen_info("Running for T=$t...")
     res_T = Optim.optimize(X -> f_at_T(X, T), sweep_guess, NelderMead(), Optim.Options(iterations=1000, g_abstol=1e-8))
     x_opt = Optim.minimizer(res_T)
     F_opt = 1 - Optim.minimum(res_T)
     push!(sweep_results, (T=T, opt_parameters=x_opt, F=F_opt))
     sweep_guess = x_opt  # warm-start the next T from this T's optimum (continuation)
-    @info "T=$T -> F=$F_opt, (Ω_max, C_Ω, F_Ω, Δ₀, Δ_min, C_Δ, F_Δ)=$x_opt"
+    gen_info("T=$T -> F=$F_opt, (Ω_max, C_Ω, F_Ω, Δ₀, Δ_min, C_Δ, F_Δ)=$x_opt")
 end
 
+
+## Record the results of the sweep with no decay
 fig_sweep = Figure()
 ax_sweep = Axis(fig_sweep[1, 1], xlabel="T", ylabel="infidelity 1-F", title="optimized CZ fidelity vs. gate time", yscale = log10)
 lines!(ax_sweep, [r.T for r in sweep_results], [1-r.F for r in sweep_results])
 scatter!(ax_sweep, [r.T for r in sweep_results], [1-r.F for r in sweep_results])
-display(fig_sweep)
+# display(fig_sweep)
 
-
-open("how-fast-can-we-get.txt", "w") do file
-    [write(file, "$sweep_result", "\n") for sweep_result in sweep_results]
+open("time-sweep-no-decay.txt", "w") do file
+    for (T, F, params) in sweep_results
+        write(file, "$sweep_result", "\n") 
+    end
 end
-save("how-fast-can-we-get.png", fig_sweep)
+save("time-sweep-no-decay.png", fig_sweep)
+
+## Now we optimize including the decay term
+...
+
 
 ### Robustness testing
+
+## making sure these are actually √CZ gates
+
+for (k, r) in enumerate(sweep_results)
+    iba = iba_Hamiltonian(T=r.T, Ω_max=r.Ω_max, Δ₀=r.Δ₀, Δ_min=r.Δ_min, Vrr=1000)
+    iba_gate=CompositeHamiltonianTL([iba])
+    CZ=CompositeHamiltonianTL([iba, iba])
+    println("T = $(r.T), √CZ:", test_entangling_gate(iba_gate, ϕ_target=π/2, upToSymmetricLocalOps=true)[4], 
+    " -- CZ:", test_entangling_gate(CZ, ϕ_target=π, upToSymmetricLocalOps=true)[4])
+end
+
+T = 1
+Ω_max, Δ₀, Δ_min = [3.2117568534275422, 3.4625894392043244, 0.7858595116917642]
+Ω_points = [0.0, 0.277, 0.556, 0.833, 1.0, 1.0, 0.833, 0.556, 0.277, 0.0]
+Δ_points = [1.0, 0.75, 0.5, 0.25, 0.1, 0.1, 0.25, 0.5, 0.75, 1.0]
+
+ts = range(0, T, length(Ω_points))
+tmp(t) = cubic_spline_interpolation(ts, Δ_points)(t)
+tmp_min = tmp(T/2)
+Δ(t) = 2π * (tmp(t)+(Δ_min/Δ₀-tmp_min))*Δ₀/(1-tmp_min+Δ_min/Δ₀)
+Ω(t) = Ω_max*2π * cubic_spline_interpolation(ts, Ω_points)(t)
+
+pulse_fig = Figure()
+axΩ = Axis(pulse_fig[1,1], yticklabelcolor = :blue, title="Pulse Shapes for 1 μs pulse, F = 99998", ylabel="Ω(t) [2π MHz]", xlabel="t (μs)")
+axΔ = Axis(pulse_fig[1, 1], yticklabelcolor = :red, yaxisposition = :right, ylabel = "Δ(t) [2π MHz]")
+
+times = range(0, T, 200)
+lines!(axΩ, times, Ω.(times) ./ (2π))
+lines!(axΔ, times, Δ.(times) ./ (2π), color = :red)
+display(pulse_fig)
 
 ## Homogenous/Common Mode Error - with and without spin echo
 
 robustness_dir = "./graphics/0_9-to-1_2-plots"
 mkpath(robustness_dir)
-
-# NEW: load sweep_results from the previously-saved findings file instead of requiring a fresh
-# (expensive) NelderMead sweep to already be in memory — makes this section independently re-runnable.
-findings_path = "/home/trlarkin/research/Quantum_Simulation/adiabatic-inspired-gate/graphics/0_9-to-1_2-plots/implementable_pulses_from_optimizer.txt"
 
 function read_sweep_results(path)
     results = NamedTuple[]
@@ -140,32 +174,12 @@ for (k, r) in enumerate(sweep_results)
     end
 end
 
-####### making sure these are actually √CZ gates
+# TODO: This needs to have the correction terms in it!
 
-for (k, r) in enumerate(sweep_results)
-    iba = iba_Hamiltonian(T=r.T, Ω_max=r.Ω_max, Δ₀=r.Δ₀, Δ_min=r.Δ_min, Vrr=1000)
-    iba_gate=CompositeHamiltonianTL([iba])
-    CZ=CompositeHamiltonianTL([iba, iba])
-    println("T = $(r.T), √CZ:", test_entangling_gate(iba_gate, ϕ_target=π/2, upToSymmetricLocalOps=true)[4], 
-    " -- CZ:", test_entangling_gate(CZ, ϕ_target=π, upToSymmetricLocalOps=true)[4])
-end
+## Non-Common Mode error, just in Ω for Now
 
-T = 1
-Ω_max, Δ₀, Δ_min = [3.2117568534275422, 3.4625894392043244, 0.7858595116917642]
-Ω_points = [0.0, 0.277, 0.556, 0.833, 1.0, 1.0, 0.833, 0.556, 0.277, 0.0]
-Δ_points = [1.0, 0.75, 0.5, 0.25, 0.1, 0.1, 0.25, 0.5, 0.75, 1.0]
+...
 
-ts = range(0, T, length(Ω_points))
-tmp(t) = cubic_spline_interpolation(ts, Δ_points)(t)
-tmp_min = tmp(T/2)
-Δ(t) = 2π * (tmp(t)+(Δ_min/Δ₀-tmp_min))*Δ₀/(1-tmp_min+Δ_min/Δ₀)
-Ω(t) = Ω_max*2π * cubic_spline_interpolation(ts, Ω_points)(t)
 
-pulse_fig = Figure()
-axΩ = Axis(pulse_fig[1,1], yticklabelcolor = :blue, title="Pulse Shapes for 1 μs pulse, F = 99998", ylabel="Ω(t) [2π MHz]", xlabel="t (μs)")
-axΔ = Axis(pulse_fig[1, 1], yticklabelcolor = :red, yaxisposition = :right, ylabel = "Δ(t) [2π MHz]")
+## imperfect blockade
 
-times = range(0, T, 200)
-lines!(axΩ, times, Ω.(times) ./ (2π))
-lines!(axΔ, times, Δ.(times) ./ (2π), color = :red)
-display(pulse_fig)

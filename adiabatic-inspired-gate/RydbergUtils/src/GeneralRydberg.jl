@@ -25,10 +25,14 @@ sL = (s0 - im*s1)/√2
 twoAtom = threeLevelBasis ⊗ threeLevelBasis
 s00 = s0 ⊗ s0
 s01 = s0 ⊗ s1
+s0r = s0 ⊗ sr
 s10 = s1 ⊗ s0
+sr0 = sr ⊗ s0
 s11 = s1 ⊗ s1
+s1r = s1 ⊗ sr
+sr1 = sr ⊗ s1
 srr = sr ⊗ sr
-
+sB = (s1r+sr1)/(√2)
 
 """ Some useful Hamiltonians defined using HamiltonianTL """
 
@@ -76,7 +80,7 @@ function iba_Hamiltonian(;T::Real=1.273166, Ω_max::Real=2.45025, Δ₀=4.08, Δ
     Ω(t) = Ω_max*2π * cubic_spline_interpolation(ts, Ω_points)(t)
     ϕ(t) = 0
 
-    return nineLevelBlockade(Δ, Ω, ϕ, T; Vrr=Vrr)
+    return nineLevelBlockade(Δ, Ω, ϕ, T; Vrr=Vrr, Γᵣ=Γᵣ)
 end
 
 """Generalized pulse shapes for IBA gate"""
@@ -108,15 +112,15 @@ parameters than the original IBA gate. the Q₀ and Q_max should be obvious. The
 the curvature of the beginning of the pulse, and F_Q controls the point where the first 
 parabola connects to the second."""
 function general_iba_Hamiltonian(;T=1.273166, 
-                                 Ω₀=0, Ω_max=2.45025, C_Ω=0, F_Ω=0.65, 
-                                 Δ₀=4.08, Δ_min=0.328, C_Δ=0, F_Δ=0.65,  
+                                 Ω₀=0.0, Ω_max=3.588, C_Ω=0.02054, F_Ω=0.7931, 
+                                 Δ₀=3.721, Δ_min=0.9075, C_Δ=0.05436, F_Δ=0.3464,  
                                  Vrr=1000, Γᵣ=0)
 
     Δ(t) = 2π*pulse_generator(Δ₀, Δ_min, C_Δ, F_Δ, T)(t)   
     Ω(t) = 2π*pulse_generator(Ω₀, Ω_max, C_Ω, F_Ω, T)(t)
     ϕ(t) = 0
 
-    return nineLevelBlockade(Δ, Ω, ϕ, T; Vrr=Vrr)
+    return nineLevelBlockade(Δ, Ω, ϕ, T; Vrr=Vrr, Γᵣ=Γᵣ)
 end
 
 """Fidelity is all measured as CZ"""

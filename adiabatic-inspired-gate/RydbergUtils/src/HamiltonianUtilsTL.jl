@@ -130,5 +130,4 @@ function schroedingerTimeEvolve(ψ₀::StateVector, H; reportedTimes::Int=2)
     schroedingerTimeEvolve(ψ₀, H, generatedReportedTimes)
 end
 
-
 ;

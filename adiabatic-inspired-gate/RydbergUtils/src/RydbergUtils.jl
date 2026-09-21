@@ -14,8 +14,9 @@ export blockade_states, twoLevelSysHamiltonian, symmetricRamanLaserNineLevel,
     blockadeHamiltonian, iba_Hamiltonian_blockade, blockade_R
 
 include("./GeneralRydberg.jl")
-export t01, t10, t1r, tr1, s0, s1, sr, s₊, s₋, sR, sL, s00, s01, s10, s11, srr,
+export t01, t10, t1r, tr1, s0, s1, sr, s₊, s₋, sR, sL, 
+    s00, s01, s0r, s10, sr0, s11, s1r, sr1, srr, sB,
     rydbergLaser, nineLevelBlockade, ramanLaser, iba_Hamiltonian, test_entangling_gate,
-    general_iba_Hamiltonian
+    general_iba_Hamiltonian, pulse_generator
 
 end # module RydbergUtils

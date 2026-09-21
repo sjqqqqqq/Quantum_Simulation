@@ -1,22 +1,50 @@
 using RydbergUtils
 using Optim
 using CairoMakie
+using Printf
 
-iba = iba = general_iba_Hamiltonian(T=1, Ω_max=3.212, C_Ω=0, F_Ω=0.65, Δ₀=3.463, Δ_min=0.7858, C_Δ=0, F_Δ=0.65, Γᵣ=0) 
-CZ = CompositeHamiltonianTL([iba, iba])
-test_entangling_gate(CZ, upToSymmetricLocalOps=true)
+(Ω_max, C_Ω, F_Ω, Δ₀, Δ_min, C_Δ, F_Δ)=[
+    2,   # Ω_max 
+    -0.9, # C_Ω 
+    0.9,  # F_Ω 
+    9,   # Δ₀ 
+    2.0,  # Δ_min 
+    -0.9,  # C_Δ 
+    0.5   # F_Δ
+];
+
+ts = range(0, 1, 101)
+Ω = pulse_generator(0, Ω_max, C_Ω, F_Ω, 1)
+Δ = pulse_generator(Δ₀, Δ_min, C_Δ, F_Δ, 1)
+Ωₜ = Ω.(ts)
+Δₜ = Δ.(ts)
+open("1um-pulse.csv", "w") do io
+    println(io, "Ωᵢ (2π MHz),Δᵢ (2π MHz)")
+    for (Ωᵢ,Δᵢ) in zip(Ωₜ,Δₜ)
+        println(io, "$Ωᵢ,$Δᵢ")
+    end
+end
+
+iba = general_iba_Hamiltonian(T=1, Ω_max=Ω_max, C_Ω=C_Ω, F_Ω=F_Ω, Δ₀=Δ₀, Δ_min=Δ_min, C_Δ=C_Δ, F_Δ=F_Δ, Γᵣ=1/100) 
+
+correctionR = symmetricRamanLaserNineLevel(e_z .* 1.1816, 0.1)
+CZ = CompositeHamiltonianTL([iba, iba, correctionR])
+test_entangling_gate(CZ, upToSymmetricLocalOps=false)
 
 R = symmetricRamanLaserNineLevel([π, 0, 0], 0.1)
-CZ_echo = CompositeHamiltonianTL([iba, R, iba, R])
-test_entangling_gate(CZ_echo, upToSymmetricLocalOps=true)
+correctionR = symmetricRamanLaserNineLevel(e_z .* 1.569, 0.1)
+CZ_echo = CompositeHamiltonianTL([iba, R, iba, R, correctionR])
+test_entangling_gate(CZ_echo, upToSymmetricLocalOps=false)
 
 #### optimizing over Ω_max, Δ₀, Δ_min
 struct MySimplexer <: Optim.Simplexer end
 Optim.simplexer(S::MySimplexer, initial_x) = [rand(length(initial_x)) for i = 1:length(initial_x)+1]
 
-#bounds = [Ω_max, C_Ω, F_Ω, Δ₀, Δ_min, C_Δ, F_Δ] 
+# bounds = [Ω_max, C_Ω, F_Ω, Δ₀, Δ_min, C_Δ, F_Δ] 
+# lower = [0.1, -1, 0, 0.5, 0.4, -1, 0]
+# upper = [4, 1, 1, 10, 8, 1, 1]
 lower = [0.1, -1, 0, 0.5, 0.4, -1, 0]
-upper = [4, 1, 1, 10, 8, 1, 1]
+upper = [4, 1, 1, 10, 10, 1, 1]
 
 function box_penalty(X)
     return sum(max(lo - x, 0, x - hi)^2 for (x, lo, hi) in zip(X, lower, upper))
@@ -25,41 +53,53 @@ end
 #### NEW: sweep the same 3-parameter optimization over multiple gate times T
 # T_values = reverse(range(0.5, 1.0, length=6))
 T_values = [1.0]
-
-function f_at_T(X, T)
-    pen = box_penalty(X)
-    pen > 0 && return 1.0 + pen
-    (Ω_max, C_Ω, F_Ω, Δ₀, Δ_min, C_Δ, F_Δ) = X
-    iba = general_iba_Hamiltonian(T=T, Ω_max=Ω_max, C_Ω=C_Ω, F_Ω=F_Ω, Δ₀=Δ₀, Δ_min=Δ_min, C_Δ=C_Δ, F_Δ=F_Δ, Γᵣ=0) 
-    R = symmetricRamanLaserNineLevel([π, 0, 0], 1)
-    CZ_echo = CompositeHamiltonianTL([iba, R, iba, R])
-    _, _, _, F, _, _ = test_entangling_gate(CZ_echo, upToSymmetricLocalOps=true)
-    return 1 - F
-end
+τ_values = 2.0 .^ [8, 6, 4, 2, 1, 0]
+Γᵣ_values = 1 ./ τ_values
 
 sweep_results = NamedTuple[]
-sweep_guess = [3.212, 0, 0.65, 3.463, 0.7858, 0, 0.65] # T=1
-for T in T_values
-    res_T = Optim.optimize(X -> f_at_T(X, T), sweep_guess, NelderMead(), Optim.Options(iterations=1000, g_abstol=1e-8))
-    x_opt = Optim.minimizer(res_T)
-    F_opt = 1 - Optim.minimum(res_T)
-    push!(sweep_results, (T=T, Ω_max=x_opt[1], Δ₀=x_opt[2], Δ_min=x_opt[3], F=F_opt))
-    sweep_guess = x_opt  # warm-start the next T from this T's optimum (continuation)
-    @info "T=$T -> F=$F_opt, (Ω_max, C_Ω, F_Ω, Δ₀, Δ_min, C_Δ, F_Δ)=$x_opt"
+sweep_guess = [Ω_max, C_Ω, F_Ω, Δ₀, Δ_min, C_Δ, F_Δ]
+for Γᵣ in Γᵣ_values
+    function f_at_T(X, T)
+        pen = box_penalty(X)
+        pen > 0 && return 1.0 + pen
+        (Ω_max, C_Ω, F_Ω, Δ₀, Δ_min, C_Δ, F_Δ) = X
+        iba = general_iba_Hamiltonian(T=T, Ω_max=Ω_max, C_Ω=C_Ω, F_Ω=F_Ω, Δ₀=Δ₀, Δ_min=Δ_min, C_Δ=C_Δ, F_Δ=F_Δ, Γᵣ=Γᵣ) 
+        R = symmetricRamanLaserNineLevel([π, 0, 0], 1)
+        CZ_echo = CompositeHamiltonianTL([iba, R, iba, R])
+        P_01, P_11, phase_accuracy, _, _, _ = test_entangling_gate(CZ_echo, upToSymmetricLocalOps=true)
+        P_01 > 0.95 && P_11 > 0.95 && return 1.0 + (P_01-0.95) + (P_11-0.95)
+        return 1 - phase_accuracy
+    end
+
+    for T in T_values
+        @info "Running for T=$T and Γᵣ=$Γᵣ"
+        res_T = Optim.optimize(X -> f_at_T(X, T), sweep_guess, NelderMead(), Optim.Options(iterations=1000, g_abstol=1e-5))
+        x_opt = Optim.minimizer(res_T)
+        F_opt = 1 - Optim.minimum(res_T)
+        push!(sweep_results, (T=T, params_opt=x_opt, F=F_opt, Γᵣ=Γᵣ))
+        sweep_guess = x_opt  # warm-start the next T from this T's optimum (continuation)
+        @info "T=$T and Γᵣ=$Γᵣ -> F=$F_opt, (Ω_max, C_Ω, F_Ω, Δ₀, Δ_min, C_Δ, F_Δ)=$x_opt"
+    end
+
+    # fig_sweep = Figure()
+    # ax_sweep = Axis(fig_sweep[1, 1], xlabel="T", ylabel="infidelity 1-F", title="optimized CZ fidelity vs. gate time", yscale = log10)
+    # lines!(ax_sweep, [r.T for r in sweep_results], [1-r.F for r in sweep_results])
+    # scatter!(ax_sweep, [r.T for r in sweep_results], [1-r.F for r in sweep_results])
+    # display(fig_sweep)
+    # save("new-pulse-Gamma=$(Γᵣ)MHz.png", fig_sweep)
+
+    # open("new-pulse-Gamma=$(Γᵣ)MHz.txt", "w") do file
+    #     for sweep_result in sweep_results
+    #         write(file, "$sweep_result", "\n")
+    #     end
+    # end
 end
 
-fig_sweep = Figure()
-ax_sweep = Axis(fig_sweep[1, 1], xlabel="T", ylabel="infidelity 1-F", title="optimized CZ fidelity vs. gate time", yscale = log10)
-lines!(ax_sweep, [r.T for r in sweep_results], [1-r.F for r in sweep_results])
-scatter!(ax_sweep, [r.T for r in sweep_results], [1-r.F for r in sweep_results])
-display(fig_sweep)
-
-
-using Printf
-open("how-fast-can-we-get.txt", "w") do file
-    [write(file, "$sweep_result", "\n") for sweep_result in sweep_results]
+open("1-us-pulse-different-gammas.txt", "w") do file
+    for (sweep_result, τ) in zip(sweep_results, [500, 400, 300, 200, 100, 75, 50])
+        write(file, "$sweep_result", "\n")
+    end
 end
-save("how-fast-can-we-get.png", fig_sweep)
 
 ### Making plots
 

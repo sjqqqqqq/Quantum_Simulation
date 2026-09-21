@@ -1,3 +1,6 @@
+using CairoMakie
+using QuantumOptics
+
 
 # function bloch_path!(lscene::LScene, times::Vector{<:Real}, states::Vector{<:StateVector})
 #     lines!(lscene, getindex.(blochs, 1), getindex.(blochs, 2), getindex.(blochs, 3), )
@@ -61,6 +64,7 @@ function bloch_plot!(gp::GridPosition, times, states::Vector{<:StateVector}; tit
     text!(lscene, 0, 0, 1.25, text=title, align=(0.5,0))
     return lscene
 end
+
 
 """
 Takes in some sort of 2-Vector{ComplexF64} and 
