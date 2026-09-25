@@ -160,4 +160,9 @@ function test_entangling_gate(gate; ϕ_target=π, upToSymmetricLocalOps=false)
     return (ending_population_01, ending_population_11, phase_accum_accuracy, fidelity, ϕ_01, ϕ_11)
 end
 
+"""Channel for turning on the trap, kicks out |r>"""
+function single_atom_trap()
+    return HamiltonianTL(t->s0*s0'+s1*s1', 0)
+end
+
 ;

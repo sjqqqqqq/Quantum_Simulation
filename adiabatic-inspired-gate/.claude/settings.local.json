@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(timeout 300 julia --project=. -e ' *)",
+      "Bash(timeout 300 julia --project=. /tmp/claude-1000/-home-trlarkin-research-Quantum-Simulation-adiabatic-inspired-gate/c173d60a-bba4-4a54-863e-2b60306b0819/scratchpad/verify_cosine_recon.jl)",
+      "Bash(timeout 300 julia --project=. /tmp/claude-1000/-home-trlarkin-research-Quantum-Simulation-adiabatic-inspired-gate/c173d60a-bba4-4a54-863e-2b60306b0819/scratchpad/full_seq_check.jl)",
+      "Bash(timeout 300 julia --project=. /tmp/claude-1000/-home-trlarkin-research-Quantum-Simulation-adiabatic-inspired-gate/c173d60a-bba4-4a54-863e-2b60306b0819/scratchpad/full_seq_check2.jl)",
+      "Bash(grep -n \"grad_J_a\\\\|J_a\\\\b\\\\|λₐ\\\\|lambda_a\" /home/trlarkin/.julia/packages/GRAPE/OpwvI/src/optimize.jl)",
+      "Read(//home/trlarkin/.julia/packages/GRAPE/OpwvI/src/**)"
+    ]
+  }
+}

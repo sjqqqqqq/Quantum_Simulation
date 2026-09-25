@@ -91,11 +91,10 @@ function forTimeEvolution(H::CompositeHamiltonianTL)
     return (t, ψ) -> getH_t(H)(t)
 end
 
-
 function schroedingerTimeEvolve(ψ₀::StateVector, H::HamiltonianTL, reportedTimes::AbstractVector)
     T = totalTime(H)
     if T == 0
-        ψs = [exp(-im*H.H_t(0))*ψ₀]
+        ψs = [H.H_t(0)*ψ₀]
     else
         reportedTimesValues = filter(x->(0 <= x <= T), reportedTimes)
         if isempty(reportedTimesValues) || first(reportedTimesValues) != 0

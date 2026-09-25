@@ -17,6 +17,6 @@ include("./GeneralRydberg.jl")
 export t01, t10, t1r, tr1, s0, s1, sr, s₊, s₋, sR, sL, 
     s00, s01, s0r, s10, sr0, s11, s1r, sr1, srr, sB,
     rydbergLaser, nineLevelBlockade, ramanLaser, iba_Hamiltonian, test_entangling_gate,
-    general_iba_Hamiltonian, pulse_generator
+    general_iba_Hamiltonian, pulse_generator, single_atom_trap
 
 end # module RydbergUtils
