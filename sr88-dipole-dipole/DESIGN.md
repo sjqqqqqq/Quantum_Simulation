@@ -182,6 +182,40 @@ Standard plots (CairoMakie):
 5. **Comparison overlay:** any of the above for several layers on shared axes.
 6. Optional animation combining 1 and 3.
 
+### 6a. Drawing the system at time $t$ (each piece draws itself)
+
+Drawing is part of the `AbstractPiece` interface, so every piece defines how it is
+interpreted visually and `draw_scene` never needs to know which pieces exist.
+
+```julia
+# context handed to every piece: where things are at time t, independent of the rep
+struct SceneContext
+    t::Float64
+    positions::Dict{Tuple{Int,Symbol}, Float64}  # (site, internal branch) => x  (R_m(t) or ⟨R̂⟩)
+    densities::Union{Nothing, Dict}               # |χ(x)|² per branch for quantum reps
+    populations::Dict{String, Float64}            # internal-level populations
+    xrange::Tuple{Float64, Float64}
+end
+
+draw!(ax, piece::AbstractPiece, ctx::SceneContext)   # required by the interface
+draw!(ax, piece::AbstractPiece, ctx) = @warn "no drawing for $(typeof(piece))"  # fallback
+zorder(::AbstractPiece) = 0                            # stacking order in the scene
+
+draw_scene(protocol, traj::Trajectory, t; input = :all)  # atoms (from the rep) + every piece
+animate_scene(protocol, traj; fps = 30)                   # same, over all saved times
+```
+
+| piece | drawing |
+|---|---|
+| `TrapTransport` | the potential $V_m(x,\theta(t))$ as a sinusoidal curve per internal state ($m=\pm2$ in two colours), minima marked |
+| `EntanglingLaser` | a beam (shaded band) across the atoms, opacity $\propto|\Omega_0(t)|/\Omega_{\max}$, arrow along $\mathbf k$, colour by detuning |
+| `DipoleDipole` | arrow(s) between interacting atoms: pointing apart for repulsion, together for attraction, width $\propto|V_{dd}|$, faded by the population of the interacting states |
+| `KineticEnergy` | nothing |
+
+Atoms themselves are drawn by the motional representation, as dots at $R_m(t)$ for
+`ClassicalBO` and as wavepacket densities for the quantum reps, so the same scene works
+for every layer. The scene can be drawn for one input $|ab\rangle$ or for all four in a 2×2 grid.
+
 ## Proposed folder layout
 
 ```
