@@ -1,6 +1,6 @@
 # Design: layered simulation of the ⁸⁸Sr dipole–dipole CZ gate
 
-Status: **draft for discussion**. Interfaces only, no physics implemented yet.
+Status: **draft for discussion**. Implemented as the `SrTools` package (interfaces, metrics, plotting; no Sr physics yet).
 
 ## Goal
 
@@ -61,7 +61,7 @@ end
 
 # pieces can be switched off to isolate effects
 without(p::GateProtocol, ::Type{<:AbstractPiece}) :: GateProtocol
-only(p::GateProtocol, ::Type{<:AbstractPiece}...) :: GateProtocol
+only_pieces(p::GateProtocol, ::Type{<:AbstractPiece}...) :: GateProtocol
 ```
 
 Switching pieces on and off isolates cross-talk: transport alone (motional fidelity),
@@ -168,9 +168,10 @@ Plots never touch $\hat H$. They only read a `Trajectory` through three observer
 every motional representation implements:
 
 ```julia
-internal_populations(rep, ψ)        # Dict(label => population), motion traced out
-motional_density(rep, ψ, branch)    # (x, |χ(x)|²); delta at R_m(t) for ClassicalBO
-amplitude(rep, ψ, k)                # ⟨computational k | ψ⟩ (for phases)
+internal_populations(rep, layer, protocol, ψ, t)               # Dict(label => population), motion traced out
+motional_density(rep, layer, protocol, ψ, t, site, level, xs)  # |χ(x)|²; nothing for ClassicalBO
+mean_position(rep, layer, protocol, ψ, t, site, level)         # ⟨R̂⟩, or the path R_m(t)
+amplitude(rep, layer, protocol, ψ, t, k)                       # ⟨computational k | ψ⟩ (for phases)
 ```
 
 Standard plots (CairoMakie):
@@ -216,24 +217,33 @@ Atoms themselves are drawn by the motional representation, as dots at $R_m(t)$ f
 `ClassicalBO` and as wavepacket densities for the quantum reps, so the same scene works
 for every layer. The scene can be drawn for one input $|ab\rangle$ or for all four in a 2×2 grid.
 
-## Proposed folder layout
+## Package layout: `SrTools`
 
 ```
-sr88-dipole-dipole/
-  Project.toml
+sr88-dipole-dipole/SrTools/
+  Project.toml             # deps: LinearAlgebra; Makie as a weak dependency
   src/
-    Sr88DD.jl            # module
-    protocol.jl          # GateProtocol, AbstractPiece
-    pieces/              # trap.jl, laser.jl, dipole_dipole.jl, kinetic.jl
-    motion/              # classical_bo.jl, harmonic.jl, grid.jl  (+ observers)
-    layers.jl            # Layer, represent, propagate
-    results.jl           # Trajectory, GateResult, readout
-    metrics.jl
-    compare.jl
-    plots.jl
-  scripts/               # one script per study
-  test/                  # each layer checked against simple limits
+    SrTools.jl             # module + exports
+    interface.jl           # NotImplemented error for missing interface methods
+    protocol.jl            # AbstractPiece, GateProtocol, without / only_pieces
+    pieces/                # trap.jl, laser.jl, interaction.jl, kinetic.jl (abstract types + required functions)
+    internal.jl            # QubitOnly, InternalLevels
+    motion/                # motion.jl (observer interface), classical_bo.jl, harmonic.jl, grid.jl
+    environment.jl         # Closed, Lindblad, ShotAveraged
+    layers.jl              # Layer, hilbert_space, represent, hamiltonian, propagate
+    results.jl             # Trajectory, GateResult, readout, simulate
+    metrics.jl             # conditional_phase, leakage, fidelity (best local Ẑ)
+    compare.jl             # compare, sweep
+    drawing.jl             # SceneContext, draw! interface, plot function stubs
+  ext/SrToolsMakieExt.jl   # all plotting, loaded with any Makie backend
+  test/                    # toy model + tests
+  examples/                # toy_compare.jl: full pipeline and every plot
 ```
+
+`ClassicalBO` is implemented generically (basis, observers, trap and interaction
+operators, closed propagation) and is the reference for the other reps. Its laser
+operator is left open: where a classical atom "sees" the laser when the lower and upper
+levels sit in different wells is a physics choice to make together.
 
 ## Open questions
 

@@ -1,0 +1,23 @@
+name = "SrTools"
+uuid = "d7c76b2f-9d1c-4b62-bdb9-b364abef9f23"
+authors = ["trlarkin"]
+version = "0.1.0"
+
+[deps]
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+
+[weakdeps]
+Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
+
+[extensions]
+SrToolsMakieExt = "Makie"
+
+[compat]
+julia = "1.9"
+Makie = "0.19, 0.20, 0.21, 0.22"
+
+[extras]
+Test = "8dfdbf7e-ffd4-5d0d-b5a4-b6db2fdeb7d4"
+
+[targets]
+test = ["Test"]
